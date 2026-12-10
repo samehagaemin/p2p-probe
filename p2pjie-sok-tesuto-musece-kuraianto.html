@@ -1,0 +1,642 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>P2P接続テスト（Muse側クライアント）</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+    <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <style>
+      :root{
+        --bg:#eef2f0;
+        --surface:#ffffff;
+        --surface-2:#e3eae7;
+        --ink:#16211c;
+        --muted:#5a6d64;
+        --line:#ccd8d2;
+        --accent:#0b6e5d;
+        --accent-strong:#084c40;
+        --accent-ink:#ffffff;
+        --ok:#177245;
+        --warn:#9a6206;
+        --danger:#b3352b;
+        --console-bg:#101915;
+        --console-ink:#c9e8d8;
+        --console-dim:#6f8a7d;
+        --code-chip:#dcebe4;
+        --shadow:0 1px 2px rgba(16,30,24,.06),0 10px 28px rgba(16,30,24,.07);
+      }
+      @media (prefers-color-scheme: dark){
+        :root{
+          --bg:#0c1210;
+          --surface:#151e1a;
+          --surface-2:#1d2924;
+          --ink:#e7f0eb;
+          --muted:#9db3a8;
+          --line:#2b3c34;
+          --accent:#2fbf9f;
+          --accent-strong:#5fd8bd;
+          --accent-ink:#05231b;
+          --ok:#4cc983;
+          --warn:#e0a83e;
+          --danger:#f0776a;
+          --console-bg:#070b09;
+          --console-ink:#b9e6cf;
+          --console-dim:#637a6e;
+          --code-chip:#22362d;
+          --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 28px rgba(0,0,0,.35);
+        }
+      }
+      *{box-sizing:border-box}
+      html,body{margin:0;padding:0}
+      body{
+        background:var(--bg);
+        color:var(--ink);
+        font-family:"Noto Sans JP","Hiragino Kaku Gothic ProN",system-ui,sans-serif;
+        line-height:1.65;
+        padding:20px 16px 40px;
+        padding-bottom:max(40px, env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+      }
+      .mono{font-family:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
+      .wrap{max-width:880px;margin:0 auto}
+      button,[role="button"],select,summary,input:not([type="checkbox"],[type="radio"]){min-height:2.25rem}
+      button{font-family:inherit;cursor:pointer}
+      :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+
+      /* ---------- intro ---------- */
+      .intro{margin:2px 0 18px}
+      .intro h1{font-size:1.45rem;line-height:1.35;margin:0 0 6px;font-weight:900;letter-spacing:.01em}
+      .intro p{margin:0;color:var(--muted);font-size:.94rem;max-width:42em}
+
+      /* ---------- status strip ---------- */
+      .status-strip{
+        display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center;
+        background:var(--surface);border:1px solid var(--line);border-radius:12px;
+        padding:10px 16px;box-shadow:var(--shadow);margin-bottom:16px;font-size:.88rem;
+      }
+      .stat-item{display:flex;align-items:center;gap:8px}
+      .stat-item .label{color:var(--muted);font-size:.78rem;font-weight:700;letter-spacing:.06em}
+      .dot{width:11px;height:11px;border-radius:50%;background:var(--muted);flex:none}
+      .dot.on{background:var(--ok);box-shadow:0 0 0 4px color-mix(in srgb,var(--ok) 20%,transparent)}
+      .dot.wait{background:var(--warn);box-shadow:0 0 0 4px color-mix(in srgb,var(--warn) 20%,transparent)}
+      .dot.err{background:var(--danger);box-shadow:0 0 0 4px color-mix(in srgb,var(--danger) 20%,transparent)}
+
+      /* ---------- panels ---------- */
+      .panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:18px;margin-bottom:16px}
+      .panel h2{font-size:1.02rem;margin:0 0 4px;font-weight:900}
+      .panel .sub{color:var(--muted);font-size:.86rem;margin:0 0 14px}
+
+      .seg{display:flex;background:var(--surface-2);border-radius:10px;padding:4px;gap:4px;margin-bottom:16px}
+      .seg button{
+        flex:1;border:0;background:transparent;color:var(--muted);font-weight:700;font-size:.95rem;
+        border-radius:8px;padding:9px 8px;min-height:44px;
+      }
+      .seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.14)}
+
+      .btn{
+        border:1px solid var(--line);background:var(--surface);color:var(--ink);
+        border-radius:10px;padding:9px 18px;font-weight:700;font-size:.95rem;min-height:44px;
+      }
+      .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+      .btn.primary:hover{background:var(--accent-strong);border-color:var(--accent-strong)}
+      .btn:disabled{opacity:.45;cursor:not-allowed}
+      .btn.small{min-height:38px;padding:6px 14px;font-size:.88rem}
+      .btn.danger{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 45%,var(--line))}
+
+      .code-display{
+        display:none;margin-top:16px;background:var(--code-chip);border:1.5px dashed color-mix(in srgb,var(--accent) 55%,var(--line));
+        border-radius:12px;padding:16px;text-align:center;
+      }
+      .code-display.show{display:block}
+      .code-display .cap{font-size:.78rem;font-weight:700;letter-spacing:.14em;color:var(--muted);margin-bottom:2px}
+      .code-big{font-size:2.5rem;font-weight:700;letter-spacing:.32em;text-indent:.32em;line-height:1.25;color:var(--ink)}
+      .code-display p{margin:6px 0 12px;font-size:.86rem;color:var(--muted)}
+
+      .join-row{display:flex;gap:10px;flex-wrap:wrap}
+      .join-row input{
+        flex:1 1 0;min-width:0;width:100%;font-size:1.35rem;font-weight:700;letter-spacing:.22em;text-transform:uppercase;
+        padding:10px 14px;border:1.5px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);min-height:52px;
+      }
+      @media (max-width:560px){
+        .join-row{flex-direction:column}
+        .join-row input{flex:none;width:100%}
+        .join-row .btn{width:100%}
+      }
+      .join-row input::placeholder{letter-spacing:.1em;font-size:1rem;font-weight:400;color:var(--muted)}
+      .join-row .btn{min-height:52px}
+
+      /* ---------- session ---------- */
+      .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+      .tile{background:var(--surface-2);border-radius:10px;padding:10px 12px;min-width:0}
+      .tile .k{font-size:.72rem;font-weight:700;letter-spacing:.08em;color:var(--muted)}
+      .tile .v{font-size:1.3rem;font-weight:700;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .tile .v small{font-size:.8rem;color:var(--muted);font-weight:500}
+      @media (max-width:560px){.tiles{grid-template-columns:repeat(2,1fr)}}
+
+      .session-actions{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+      .msg-row{display:flex;gap:10px;flex-wrap:wrap}
+      .msg-row input{
+        flex:1 1 0;min-width:0;width:100%;padding:10px 14px;border:1.5px solid var(--line);border-radius:10px;
+        background:var(--surface);color:var(--ink);font-size:1rem;min-height:48px;font-family:inherit;
+      }
+      @media (max-width:560px){
+        .msg-row{flex-direction:column}
+        .msg-row .btn{width:100%}
+        .code-big{font-size:1.9rem;letter-spacing:.22em;text-indent:.22em}
+      }
+      .msg-row .btn{min-height:48px}
+      .peer-line{font-size:.84rem;color:var(--muted);margin:0 0 12px;word-break:break-all}
+      .peer-line .mono{color:var(--ink)}
+
+      /* ---------- log ---------- */
+      .log-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+      .log-head h2{margin:0}
+      .console{
+        background:var(--console-bg);color:var(--console-ink);border-radius:10px;
+        padding:12px 14px;height:280px;overflow-y:auto;font-size:.8rem;line-height:1.75;
+        font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace;overflow-wrap:anywhere;
+      }
+      .console .t{color:var(--console-dim)}
+      .console .tx{color:#8ecbff}
+      .console .rx{color:#ffd479}
+      .console .ok{color:#6fe3a5}
+      .console .err{color:#ff9a8a}
+      @media (prefers-color-scheme: light){.console .tx{color:#7dd3fc}.console .rx{color:#fbbf24}}
+
+      /* ---------- steps ---------- */
+      .steps{margin:0;padding-left:1.35em}
+      .steps li{margin-bottom:8px;font-size:.93rem}
+      .steps li:last-child{margin-bottom:0}
+      .note{font-size:.86rem;color:var(--muted);margin-top:12px}
+      .note strong{color:var(--ink)}
+      .role-tag{
+        display:inline-block;font-size:.72rem;font-weight:700;letter-spacing:.05em;
+        background:var(--code-chip);border-radius:6px;padding:1px 8px;vertical-align:2px;margin-right:4px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+
+      <div class="intro">
+        <h1>俺 vs Muse、P2P接続テスト</h1>
+        <p>登録ゼロの公開ブローカー（PeerJSクラウド）で待ち合わせ、ブラウザ同士を WebRTC で直接つなぐ実験用プローブ。サーバーに対戦状態は置かず、通信は2つの画面の間だけを流れる。このページは Muse 側クライアントとして使う想定だが、ホスト／ゲストはどちらの画面でも担える。</p>
+      </div>
+
+      <div class="status-strip" aria-live="polite">
+        <div class="stat-item"><span class="dot" id="dotBroker"></span><span class="label">ブローカー</span><span id="stBroker">未接続</span></div>
+        <div class="stat-item"><span class="dot" id="dotPeer"></span><span class="label">相手との接続</span><span id="stPeer">未接続</span></div>
+        <div class="stat-item"><span class="label">自分のID</span><span class="mono" id="stMyId">—</span></div>
+      </div>
+
+      <section class="panel" aria-label="接続">
+        <div class="seg" role="group" aria-label="役割の選択">
+          <button type="button" id="segJoin" aria-pressed="true">部屋に入る（ゲスト）</button>
+          <button type="button" id="segHost" aria-pressed="false">部屋を作る（ホスト）</button>
+        </div>
+
+        <div id="paneJoin">
+          <h2>相手の部屋コードを入れる</h2>
+          <p class="sub">Muse がこの画面を使う場合はこちら。相手（あなた）の画面に出た6文字のコードを入力して接続する。</p>
+          <div class="join-row">
+            <input id="inputCode" class="mono" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="6" placeholder="例：K7MP2Q" aria-label="部屋コード" />
+            <button type="button" class="btn primary" id="btnJoin">接続する</button>
+          </div>
+        </div>
+
+        <div id="paneHost" hidden>
+          <h2>部屋を作ってコードを渡す</h2>
+          <p class="sub">部屋を作ると6文字のコードが出る。相手にそのコードを伝えるだけで、相手は登録なしで入ってこられる。</p>
+          <button type="button" class="btn primary" id="btnHost">部屋を作る</button>
+          <div class="code-display" id="codeDisplay">
+            <div class="cap">部屋コード</div>
+            <div class="code-big mono" id="codeBig">------</div>
+            <p id="codeNote">相手がこのコードを「部屋に入る」に入力すると接続が始まる。</p>
+            <button type="button" class="btn small" id="btnCopy">コードをコピー</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="テストセッション">
+        <h2>テストセッション</h2>
+        <p class="peer-line">接続相手：<span class="mono" id="peerIdLabel">—</span></p>
+        <div class="tiles">
+          <div class="tile"><div class="k">往復時間（直近）</div><div class="v mono" id="tileRtt">—</div></div>
+          <div class="tile"><div class="k">往復時間（平均）</div><div class="v mono" id="tileAvg">—</div></div>
+          <div class="tile"><div class="k">PING 成功</div><div class="v mono" id="tilePing">0<small> 回</small></div></div>
+          <div class="tile"><div class="k">メッセージ</div><div class="v mono" id="tileMsg">送0 / 受0</div></div>
+        </div>
+        <div class="session-actions">
+          <button type="button" class="btn primary" id="btnPing" disabled>Ping を送る</button>
+          <button type="button" class="btn" id="btnAutoPing" aria-pressed="false" disabled>自動Ping：オフ</button>
+          <button type="button" class="btn danger" id="btnEnd" disabled>接続を終了</button>
+        </div>
+        <div class="msg-row">
+          <input id="inputMsg" type="text" placeholder="テストメッセージを入力" aria-label="テストメッセージ" maxlength="200" />
+          <button type="button" class="btn" id="btnSend" disabled>送信</button>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="接続ログ">
+        <div class="log-head">
+          <h2>接続ログ</h2>
+          <button type="button" class="btn small" id="btnClearLog">ログを消す</button>
+        </div>
+        <div class="console" id="console" role="log" aria-label="接続ログ"></div>
+      </section>
+
+      <section class="panel" aria-label="テストの進め方">
+        <h2>テストの進め方（俺 vs Muse）</h2>
+        <ol class="steps">
+          <li><span class="role-tag">あなた</span>このページ（またはスペース内のゲーム画面）で「部屋を作る」を押し、出た6文字のコードを Muse に伝える。</li>
+          <li><span class="role-tag">Muse</span>自分のブラウザでこのページを開き、「部屋に入る」にコードを入れて「接続する」を押す。</li>
+          <li>両方の画面で「相手との接続」が接続済みになったら、どちらからでも Ping とテストメッセージを送り合う。往復時間が表示されれば、WebRTC のデータチャンネルが実際に通っている証拠になる。</li>
+          <li>終わったら「接続を終了」。もう一度試す時は、新しい部屋を作り直せばいい。</li>
+        </ol>
+        <p class="note"><strong>前提の割り切り：</strong>同時接続が必須で、両方の画面が開いている間だけつながる。部屋コードを知っている人は入れてしまうので、コードはテスト相手にだけ渡すこと。直接つながらない回線同士では中継（TURN）が必要になる場合があり、その時は Ping が届かない＝このプローブで検出できる、という位置づけ。</p>
+      </section>
+
+    </div>
+
+    <script>
+      (function () {
+        'use strict';
+
+        var PREFIX = 'kaito-probe-v1-';
+        var ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+        var $ = function (id) { return document.getElementById(id); };
+        var els = {
+          dotBroker: $('dotBroker'), dotPeer: $('dotPeer'),
+          stBroker: $('stBroker'), stPeer: $('stPeer'), stMyId: $('stMyId'),
+          segJoin: $('segJoin'), segHost: $('segHost'),
+          paneJoin: $('paneJoin'), paneHost: $('paneHost'),
+          inputCode: $('inputCode'), btnJoin: $('btnJoin'),
+          btnHost: $('btnHost'), codeDisplay: $('codeDisplay'), codeBig: $('codeBig'),
+          codeNote: $('codeNote'), btnCopy: $('btnCopy'),
+          peerIdLabel: $('peerIdLabel'),
+          tileRtt: $('tileRtt'), tileAvg: $('tileAvg'), tilePing: $('tilePing'), tileMsg: $('tileMsg'),
+          btnPing: $('btnPing'), btnAutoPing: $('btnAutoPing'), btnEnd: $('btnEnd'),
+          inputMsg: $('inputMsg'), btnSend: $('btnSend'),
+          console: $('console'), btnClearLog: $('btnClearLog')
+        };
+
+        var peer = null;
+        var conn = null;
+        var role = null; // 'host' | 'guest'
+        var myCode = null;
+        var pingSeq = 0;
+        var pendingPings = {}; // id -> sentAt (performance.now)
+        var rttList = [];
+        var pingOk = 0;
+        var msgSent = 0;
+        var msgRecv = 0;
+        var autoTimer = null;
+
+        function nowStamp() {
+          var d = new Date();
+          function p(n, l) { var s = String(n); while (s.length < (l || 2)) s = '0' + s; return s; }
+          return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()) + '.' + p(d.getMilliseconds(), 3);
+        }
+
+        function log(text, cls) {
+          var line = document.createElement('div');
+          var t = document.createElement('span');
+          t.className = 't';
+          t.textContent = '[' + nowStamp() + '] ';
+          line.appendChild(t);
+          var body = document.createElement('span');
+          if (cls) body.className = cls;
+          body.textContent = text;
+          line.appendChild(body);
+          els.console.appendChild(line);
+          els.console.scrollTop = els.console.scrollHeight;
+        }
+
+        function setDot(el, state) {
+          el.className = 'dot' + (state ? ' ' + state : '');
+        }
+
+        function setBroker(state, text) { setDot(els.dotBroker, state); els.stBroker.textContent = text; }
+        function setPeerState(state, text) { setDot(els.dotPeer, state); els.stPeer.textContent = text; }
+
+        function updateTiles() {
+          els.tilePing.innerHTML = pingOk + '<small> 回</small>';
+          els.tileMsg.textContent = '送' + msgSent + ' / 受' + msgRecv;
+          if (rttList.length) {
+            var last = rttList[rttList.length - 1];
+            els.tileRtt.innerHTML = Math.round(last) + '<small> ms</small>';
+            var sum = 0;
+            for (var i = 0; i < rttList.length; i++) sum += rttList[i];
+            els.tileAvg.innerHTML = Math.round(sum / rttList.length) + '<small> ms</small>';
+          }
+        }
+
+        function setSessionEnabled(on) {
+          els.btnPing.disabled = !on;
+          els.btnAutoPing.disabled = !on;
+          els.btnSend.disabled = !on;
+          els.btnEnd.disabled = !on;
+          if (!on) stopAutoPing();
+        }
+
+        function makeCode() {
+          var s = '';
+          var arr = new Uint32Array(6);
+          if (window.crypto && window.crypto.getRandomValues) {
+            window.crypto.getRandomValues(arr);
+            for (var i = 0; i < 6; i++) s += ALPHABET[arr[i] % ALPHABET.length];
+          } else {
+            for (var j = 0; j < 6; j++) s += ALPHABET[Math.floor(Math.random() * ALPHABET.length)];
+          }
+          return s;
+        }
+
+        function cleanupPeer() {
+          stopAutoPing();
+          if (conn) { try { conn.close(); } catch (e) {} conn = null; }
+          if (peer) { try { peer.destroy(); } catch (e) {} peer = null; }
+          pendingPings = {};
+          setSessionEnabled(false);
+          els.peerIdLabel.textContent = '—';
+          els.stMyId.textContent = '—';
+        }
+
+        function describeError(err) {
+          var type = err && err.type ? err.type : '';
+          switch (type) {
+            case 'unavailable-id': return 'その部屋コードは既に使われている。作り直してほしい。';
+            case 'peer-unavailable': return '相手が見つからない。コードが正しいか、相手の画面が開いたままかを確認してほしい。';
+            case 'network': return 'ブローカーへ届かない（ネットワーク／サーバー側の問題の可能性）。';
+            case 'server-error': return 'ブローカー側のエラー。少し待って再試行してほしい。';
+            case 'browser-incompatible': return 'このブラウザは WebRTC に未対応。';
+            case 'invalid-id': return 'ID の形式が不正。';
+            case 'ssl-unavailable': return '安全な接続（SSL）が使えない環境。';
+            default: return 'エラー種別：' + (type || '不明') + (err && err.message ? '（' + err.message + '）' : '');
+          }
+        }
+
+        function wireConnection(c, label) {
+          conn = c;
+          els.peerIdLabel.textContent = c.peer;
+          setPeerState('wait', '接続処理中…');
+          log(label + '：データチャンネルを確立中（相手 ' + c.peer + '）');
+
+          c.on('open', function () {
+            setPeerState('on', '接続済み');
+            setSessionEnabled(true);
+            log('接続が開通した。WebRTC データチャンネルが通っている。', 'ok');
+            sendData({ type: 'hello', at: Date.now() });
+            log('→ hello を送信', 'tx');
+          });
+
+          c.on('data', function (data) { handleData(data); });
+
+          c.on('close', function () {
+            log('相手が接続を閉じた。', 'err');
+            setPeerState('err', '切断された');
+            setSessionEnabled(false);
+            conn = null;
+          });
+
+          c.on('error', function (err) {
+            log('接続エラー：' + describeError(err), 'err');
+          });
+        }
+
+        function sendData(obj) {
+          if (!conn || !conn.open) return false;
+          try { conn.send(obj); return true; }
+          catch (e) { log('送信に失敗：' + e.message, 'err'); return false; }
+        }
+
+        function handleData(data) {
+          if (!data || typeof data !== 'object' || !data.type) {
+            log('← 不明な形式のデータを受信', 'rx');
+            return;
+          }
+          if (data.type === 'ping') {
+            log('← ping #' + data.id + ' を受信 → pong を返す', 'rx');
+            sendData({ type: 'pong', id: data.id, t0: data.t0 });
+          } else if (data.type === 'pong') {
+            var sentAt = pendingPings[data.id];
+            if (sentAt != null) {
+              var rtt = performance.now() - sentAt;
+              delete pendingPings[data.id];
+              pingOk++;
+              rttList.push(rtt);
+              if (rttList.length > 50) rttList.shift();
+              updateTiles();
+              log('← pong #' + data.id + '　往復時間 ' + rtt.toFixed(1) + ' ms', 'ok');
+            } else {
+              log('← pong #' + data.id + '（対応する ping が見つからない）', 'rx');
+            }
+          } else if (data.type === 'hello') {
+            log('← hello を受信（相手の準備ができた）', 'rx');
+          } else if (data.type === 'msg') {
+            msgRecv++;
+            updateTiles();
+            log('← メッセージ：' + String(data.text || ''), 'rx');
+          } else if (data.type === 'bye') {
+            log('← 相手が終了を通知してきた', 'rx');
+          } else {
+            log('← 未知のタイプ「' + data.type + '」を受信', 'rx');
+          }
+        }
+
+        function sendPing() {
+          if (!conn || !conn.open) { log('接続が開通していないため ping を送れない。', 'err'); return; }
+          pingSeq++;
+          var t0 = performance.now();
+          pendingPings[pingSeq] = t0;
+          if (sendData({ type: 'ping', id: pingSeq, t0: t0 })) {
+            log('→ ping #' + pingSeq + ' を送信', 'tx');
+          }
+          // timeout notice
+          (function (id) {
+            setTimeout(function () {
+              if (pendingPings[id] != null) {
+                delete pendingPings[id];
+                log('ping #' + id + ' は 10 秒以内に返ってこなかった（中継が必要な回線同士の可能性）。', 'err');
+              }
+            }, 10000);
+          })(pingSeq);
+        }
+
+        function startAutoPing() {
+          if (autoTimer) return;
+          autoTimer = setInterval(sendPing, 5000);
+          els.btnAutoPing.textContent = '自動Ping：オン（5秒ごと）';
+          els.btnAutoPing.setAttribute('aria-pressed', 'true');
+          log('自動Pingを開始（5秒ごと）');
+          sendPing();
+        }
+        function stopAutoPing() {
+          if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+          els.btnAutoPing.textContent = '自動Ping：オフ';
+          els.btnAutoPing.setAttribute('aria-pressed', 'false');
+        }
+
+        function basePeerEvents(p) {
+          p.on('open', function (id) {
+            els.stMyId.textContent = id;
+            setBroker('on', '接続済み');
+            log('ブローカーに接続した（自分のID：' + id + '）', 'ok');
+          });
+          p.on('disconnected', function () {
+            setBroker('err', '切断（再接続を試行）');
+            log('ブローカーから切断された。再接続を試みる…', 'err');
+            try { p.reconnect(); } catch (e) {}
+          });
+          p.on('error', function (err) {
+            log('PeerJS エラー：' + describeError(err), 'err');
+            if (err && err.type === 'peer-unavailable') {
+              setPeerState('err', '相手が見つからない');
+            }
+            if (err && err.type === 'unavailable-id') {
+              setBroker('err', 'コードが重複');
+            }
+          });
+        }
+
+        function startHost() {
+          if (typeof Peer === 'undefined') {
+            log('PeerJS ライブラリを読み込めなかった。ネットワークを確認して再読み込みしてほしい。', 'err');
+            return;
+          }
+          cleanupPeer();
+          role = 'host';
+          myCode = makeCode();
+          var id = PREFIX + myCode.toLowerCase();
+          setBroker('wait', '接続中…');
+          setPeerState('', '相手の参加待ち');
+          log('ホストとして部屋を作成中… コード：' + myCode);
+          peer = new Peer(id, { debug: 1 });
+          basePeerEvents(peer);
+          peer.on('open', function () {
+            els.codeBig.textContent = myCode;
+            els.codeDisplay.classList.add('show');
+            els.codeNote.textContent = 'このコードを相手に伝えてほしい。相手が接続すると自動でセッションが始まる。';
+            log('部屋ができた。コード ' + myCode + ' を相手に渡してほしい。', 'ok');
+          });
+          peer.on('connection', function (c) {
+            if (conn && conn.open) {
+              log('既に接続中の相手がいるため、新しい接続を閉じる。', 'err');
+              c.on('open', function () { try { c.close(); } catch (e) {} });
+              return;
+            }
+            log('相手が入ってきた。', 'ok');
+            wireConnection(c, 'ホスト');
+          });
+        }
+
+        function startJoin() {
+          if (typeof Peer === 'undefined') {
+            log('PeerJS ライブラリを読み込めなかった。ネットワークを確認して再読み込みしてほしい。', 'err');
+            return;
+          }
+          var code = (els.inputCode.value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+          if (code.length !== 6) {
+            log('部屋コードは6文字で入力してほしい（現在 ' + code.length + ' 文字）。', 'err');
+            els.inputCode.focus();
+            return;
+          }
+          cleanupPeer();
+          role = 'guest';
+          myCode = code;
+          var hostId = PREFIX + code.toLowerCase();
+          setBroker('wait', '接続中…');
+          setPeerState('wait', '相手を探している…');
+          log('ゲストとして部屋 ' + code + ' へ接続を開始…');
+          peer = new Peer({ debug: 1 });
+          basePeerEvents(peer);
+          peer.on('open', function () {
+            log('ブローカー経由でホスト（' + hostId + '）へ接続を試みる…');
+            var c = peer.connect(hostId, { reliable: true });
+            wireConnection(c, 'ゲスト');
+          });
+        }
+
+        function endSession() {
+          if (conn && conn.open) sendData({ type: 'bye' });
+          log('接続を終了した。');
+          cleanupPeer();
+          setBroker('', '未接続');
+          setPeerState('', '未接続');
+          els.codeDisplay.classList.remove('show');
+          els.codeBig.textContent = '------';
+        }
+
+        /* ---------- UI wiring ---------- */
+        function selectMode(mode) {
+          var join = mode === 'join';
+          els.segJoin.setAttribute('aria-pressed', join ? 'true' : 'false');
+          els.segHost.setAttribute('aria-pressed', join ? 'false' : 'true');
+          els.paneJoin.hidden = !join;
+          els.paneHost.hidden = join;
+        }
+        els.segJoin.addEventListener('click', function () { selectMode('join'); });
+        els.segHost.addEventListener('click', function () { selectMode('host'); });
+
+        els.btnHost.addEventListener('click', startHost);
+        els.btnJoin.addEventListener('click', startJoin);
+        els.inputCode.addEventListener('keydown', function (e) { if (e.key === 'Enter') startJoin(); });
+        els.inputCode.addEventListener('input', function () {
+          els.inputCode.value = els.inputCode.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+        });
+
+        els.btnCopy.addEventListener('click', function () {
+          var code = els.codeBig.textContent;
+          function done() { log('部屋コード ' + code + ' をコピーした。'); }
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(code).then(done, function () { log('コピーに失敗した。コードを手で伝えてほしい。', 'err'); });
+          } else {
+            log('この環境では自動コピーできない。コードを手で伝えてほしい。', 'err');
+          }
+        });
+
+        els.btnPing.addEventListener('click', sendPing);
+        els.btnAutoPing.addEventListener('click', function () {
+          if (autoTimer) { stopAutoPing(); log('自動Pingを止めた。'); } else { startAutoPing(); }
+        });
+        els.btnEnd.addEventListener('click', endSession);
+
+        function sendMsg() {
+          var text = (els.inputMsg.value || '').trim();
+          if (!text) return;
+          if (sendData({ type: 'msg', text: text, at: Date.now() })) {
+            msgSent++;
+            updateTiles();
+            log('→ メッセージ：' + text, 'tx');
+            els.inputMsg.value = '';
+          }
+        }
+        els.btnSend.addEventListener('click', sendMsg);
+        els.inputMsg.addEventListener('keydown', function (e) { if (e.key === 'Enter') sendMsg(); });
+
+        els.btnClearLog.addEventListener('click', function () {
+          els.console.innerHTML = '';
+          log('ログを消去した。');
+        });
+
+        window.addEventListener('beforeunload', function () {
+          if (conn && conn.open) { try { conn.send({ type: 'bye' }); } catch (e) {} }
+        });
+
+        /* ---------- boot ---------- */
+        if (typeof Peer === 'undefined') {
+          setBroker('err', 'ライブラリ読み込み失敗');
+          log('PeerJS ライブラリ（CDN）を読み込めなかった。ネットワーク接続を確認してページを再読み込みしてほしい。', 'err');
+        } else {
+          log('プローブ起動。PeerJS クラウド（登録ゼロの公開ブローカー）を使う。');
+          log('「部屋を作る」でコードを発行するか、「部屋に入る」で相手のコードを入力してほしい。');
+        }
+        updateTiles();
+      })();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>チャットを開いています</title>
+<style>body{font-family:sans-serif;background:#faf6ef;color:#4a3428;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center;padding:1em;box-sizing:border-box}</style>
+</head>
+<body>
+<div>
+<p id="msg">チャットを開いています…</p>
+<p><a id="link" href="#">開かない場合はこちらをタップ</a></p>
+</div>
+<script>
+(function(){
+  var t = new URLSearchParams(location.search).get('t') || '';
+  if(!/^[0-9a-fA-F-]{36}$/.test(t)){
+    document.getElementById('msg').textContent = 'リンクが正しくありません。';
+    document.getElementById('link').style.display = 'none';
+    return;
+  }
+  var url = 'hatch://thread/' + t;
+  document.getElementById('link').href = url;
+  setTimeout(function(){ location.href = url; }, 600);
+})();
+</script>
+</body>
+</html>
